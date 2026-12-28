@@ -278,12 +278,24 @@ function personBalance(p){
   return Math.round(b*100)/100;
 }
 function openingTotal(){ const o=DB.settings.opening; return (+o.cash||0)+(+o.vf||0)+(+o.ip||0)+(+o.bank||0); }
+function wallets(){
+  const o = DB.settings.opening;
+  const map = {'كاش':+o.cash||0, 'فودافون كاش':+o.vf||0, 'إنستاباي':+o.ip||0, 'تحويل بنكي':+o.bank||0};
+  for(const t of DB.tx){
+    if(t.personId) continue;
+    const m = t.method || 'كاش';
+    if(!(m in map)) map[m] = 0;
+    map[m] += (t.dir==='in'? 1 : -1) * (+t.amount||0);
+  }
+  for(const k in map) map[k] = Math.round(map[k]*100)/100;
+  return map;
+}
+function walletTotal(){ const w=wallets(); let s=0; for(const k in w) s+=w[k]; return Math.round(s*100)/100; }
 function calc(){
-  let mine = openingTotal(), mIn=0, mOut=0;
+  let mine = walletTotal(), mIn=0, mOut=0;
   const cur = monthKey(today());
   for(const t of DB.tx){
     const a = +t.amount || 0;
-    if(!t.personId){ if(t.dir==='in') mine += a; else mine -= a; }
     if(monthKey(t.date)===cur && !t.personId){ if(t.dir==='in') mIn += a; else mOut += a; }
   }
   let notMine=0, sure=0, doubt=0, lost=0, gamiyaOwn=0;
@@ -320,10 +332,10 @@ function renderHome(){
   document.getElementById('nNotMine').textContent = money(c.notMine);
   document.getElementById('nOutSure').textContent = money(c.sure);
   document.getElementById('outBreak').textContent = 'مشكوك: ' + money(c.doubt) + ' · معدوم: ' + money(c.lost);
-  const o = DB.settings.opening;
-  document.getElementById('mineBreak').textContent =
-    'كاش ' + money(o.cash) + ' · فودافون ' + money(o.vf) + ' · إنستاباي ' + money(o.ip) + ' · بنك ' + money(o.bank) +
-    ' — والحركة بتحسب فوقهم';
+  const wl = wallets();
+  document.getElementById('mineBreak').innerHTML =
+    Object.keys(wl).map(k=>'<span style="display:inline-block;margin-inline-end:10px;white-space:nowrap">'+
+      esc(k)+' <b style="color:'+(wl[k]>=0?'var(--ink)':'var(--red)')+'">'+money(wl[k])+'</b></span>').join('');
   document.getElementById('mIn').textContent = money(c.mIn);
   document.getElementById('mOut').textContent = money(c.mOut);
   document.getElementById('mNet').textContent = money(c.mNet);
