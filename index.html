@@ -193,6 +193,7 @@ input[type=number]{direction:ltr;text-align:right}
         <button class="btn sm ghost" onclick="exportCsv()">تصدير Excel (CSV)</button>
       </div>
       <div class="hint">خزّن النسخة على واتساب (رسالة لنفسك) أو درايف. الموبايل لو ضاع، النسخة هي اللي ترجّع الشغل.</div>
+      <div class="warn" style="margin:12px 0 0">البيانات على الموبايل ده بس — مفيش سيرفر ومفيش حساب. لو ضاع الموبايل أو مسحت بيانات المتصفح، الشغل يضيع. صدّر نسخة كل أسبوع.</div>
     </div>
     <div class="card">
       <h2>عن التطبيق</h2>
@@ -248,7 +249,7 @@ function defaults(){
     ['مصروفات بنوك','out'],['سداد ديون','out'],['مصروف آخر','out']
   ].map(([name,kind],i)=>({id:uid(), name, kind, archived:false, order:i}));
   return {v:1, tx:[], people:[], cats,
-    settings:{opening:{cash:0,vf:0,ip:0,bank:0}, lastMethod:'كاش', lastBackupAt:null, lastCat:null}};
+    settings:{opening:{cash:0,vf:0,ip:0,bank:0}, lastMethod:'كاش', lastBackupAt:null, lastCat:null, onboarded:false}};
 }
 function load(){
   try{
@@ -654,6 +655,34 @@ load();
 document.getElementById('txMonth').value = monthKey(today());
 document.getElementById('txMonth').addEventListener('change', renderTx);
 renderAll();
+if(!DB.settings.onboarded) openOnboarding();
+
+/* ---------- أول مرة ---------- */
+function openOnboarding(){
+  document.getElementById('sheetBody').innerHTML =
+    '<h3>أهلاً — خطوة واحدة ونبدأ</h3>'+
+    '<div class="mini" style="margin-bottom:14px">اكتب الفلوس اللي معاك دلوقتي في كل محفظة. دي نقطة البداية بس، وتقدر تعدّلها بعدين من الإعدادات.</div>'+
+    '<div class="field"><label>كاش في إيدك</label><input type="number" inputmode="decimal" id="oCash" placeholder="0"></div>'+
+    '<div class="field"><label>فودافون كاش</label><input type="number" inputmode="decimal" id="oVf" placeholder="0"></div>'+
+    '<div class="field"><label>إنستاباي</label><input type="number" inputmode="decimal" id="oIp" placeholder="0"></div>'+
+    '<div class="field"><label>بنك</label><input type="number" inputmode="decimal" id="oBank" placeholder="0"></div>'+
+    '<button class="btn" onclick="finishOnboarding(false)">حفظ وابدأ</button>'+
+    '<button class="btn ghost" style="margin-top:8px" onclick="finishOnboarding(true)">أبدأ من غير أرصدة</button>'+
+    '<div class="hint" style="margin-top:10px">الديون القديمة والناس: من تاب «الناس» بعد كده، ولكل شخص «رصيد قديم».</div>';
+  document.getElementById('sheetWrap').classList.add('open');
+}
+function finishOnboarding(skip){
+  if(!skip){
+    DB.settings.opening = {
+      cash:+document.getElementById('oCash').value||0,
+      vf:+document.getElementById('oVf').value||0,
+      ip:+document.getElementById('oIp').value||0,
+      bank:+document.getElementById('oBank').value||0
+    };
+  }
+  DB.settings.onboarded = true;
+  save(); closeSheet(); renderAll();
+}
 
 </script>
 </body>
