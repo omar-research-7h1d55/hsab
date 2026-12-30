@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12324F">
 <title>حِسبة — فلوسي وديوني</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -51,17 +51,17 @@ nav.tabs button.on{color:var(--accent)}
 .fab{position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));left:14px;z-index:31;
   width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:#fff;
   font-size:34px;line-height:1;font-weight:400;box-shadow:0 8px 20px rgba(14,116,144,.4);cursor:pointer}
-.sheet-wrap{position:fixed;inset:0;z-index:50;display:none}
+.sheet-wrap{position:fixed;top:0;right:0;bottom:0;left:0;z-index:50;display:none}
 .sheet-wrap.open{display:block}
-.backdrop{position:absolute;inset:0;background:rgba(9,23,38,.5)}
-.sheet{position:absolute;right:0;left:0;bottom:0;max-height:92vh;overflow:auto;background:#fff;
+.backdrop{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(9,23,38,.5)}
+.sheet{position:absolute;right:0;left:0;bottom:0;max-height:92vh;max-height:92dvh;overflow:auto;background:#fff;
   border-radius:20px 20px 0 0;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}
 .sheet h3{margin:0 0 12px;font-size:18px}
 input,select,textarea,button{font-family:inherit;font-size:17px}
 input[type=text],input[type=number],input[type=tel],input[type=date],select,textarea{
   width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
 input:focus,select:focus,textarea:focus{outline:2px solid #BFE3EA;border-color:var(--accent)}
-input[type=number]{direction:ltr;text-align:right}
+input[inputmode=decimal]{direction:ltr;text-align:right}
 .field{margin-bottom:12px}
 .field>label{display:block;font-size:14px;font-weight:700;margin-bottom:6px;color:var(--primary)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -94,7 +94,7 @@ input[type=number]{direction:ltr;text-align:right}
 .person:last-child{border-bottom:0}
 .person .nm{font-weight:800}
 .wa{background:#25D366;color:#fff;border:0;border-radius:10px;padding:9px 12px;font-weight:800;font-size:13px}
-.lock{position:fixed;inset:0;z-index:120;background:#0E1B2A;display:none;align-items:center;justify-content:center;padding:22px}
+.lock{position:fixed;top:0;right:0;bottom:0;left:0;z-index:120;background:#0E1B2A;display:none;align-items:center;justify-content:center;padding:22px}
 .lock.on{display:flex}
 body.locked header,body.locked main,body.locked nav.tabs,body.locked .fab{display:none!important}
 .lock-card{width:100%;max-width:340px;color:#fff;text-align:center}
@@ -275,11 +275,11 @@ function num(v){
   if(v==null) return 0;
   var s = String(v).trim();
   if(!s) return 0;
-  s = s.replace(/[\u0660-\u0669]/g,function(d){ return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)); })
-       .replace(/[\u06F0-\u06F9]/g,function(d){ return String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)); })
-       .replace(/[\u066B\u060C,]/g,'.')
-       .replace(/[\s\u00a0\u200e\u200f\u066c]/g,'')
-       .replace(/\.(?=.*\.)/g,'');
+  s = s.replace(/[\u0660-\u0669]/g, function(d){ return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)); })
+       .replace(/[\u06F0-\u06F9]/g, function(d){ return String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)); })
+       .replace(/\u066B/g,'.')
+       .replace(/[\u066C,\s\u00a0\u200e\u200f]/g,'');
+  if(s==='') return 0;
   var x = Number(s);
   return isFinite(x) ? x : NaN;
 }
@@ -548,6 +548,7 @@ function delCat(id){
   c.deleted = true; c.updatedAt = Date.now(); save(); renderSettings(); toast('اتحذف');
 }
 function saveOpening(){
+  DB.settings.openingAt = Date.now();
   DB.settings.opening = {
     cash:num(document.getElementById('opCash').value)||0,
     vf:num(document.getElementById('opVf').value)||0,
@@ -808,6 +809,7 @@ function openOnboarding(){
 }
 function finishOnboarding(skip){
   if(!skip){
+    DB.settings.openingAt = Date.now();
     DB.settings.opening = {
       cash:num(document.getElementById('oCash').value)||0,
       vf:num(document.getElementById('oVf').value)||0,
@@ -876,7 +878,7 @@ function pinErr(msg){ const e=document.getElementById('err'); if(e) e.textConten
 function pinSetup(){
   pinMode = 'setup'; pinBuf = ''; pinFirst = '';
   lockShow('<h2>اقفل حِسبة بكود</h2>'+
-    '<p>٤ أرقام بس. الكود بيتحفظ مشفّر على الموبايل، ومحدش يفتح التطبيق من غيره.</p>'+
+    '<p>٤ أرقام بس. الكود بيتحفظ مشفّر على الموبايل — بيمنع الفضولي، مش حماية كاملة للبيانات.</p>'+
     '<div class="dots" id="dots">'+dots(0)+'</div><div class="err" id="err"></div>'+
     padHTML()+
     '<a class="lnk" onclick="lockHide()">مش دلوقتي</a>');
@@ -901,6 +903,7 @@ function unlockApp(){
   pinBuf=''; pinFirst='';
   lockHide();
   renderAll();
+  if(resumeSheet){ document.getElementById('sheetWrap').classList.add('open'); resumeSheet = false; }
   if(syncCfg().on) syncNow(true);
 }
 async function pinDone(){
@@ -953,7 +956,7 @@ function forgotPin(){
 function resetPin(){
   const l = lockCfg();
   l.pinHash = null; l.salt = null; l.bio = false; l.credId = null; l.fails = 0; l.until = 0;
-  save(); pinSetup();
+  resumeSheet = false; save(); pinSetup();
 }
 
 /* ---------- البصمة ---------- */
@@ -998,10 +1001,18 @@ function bioOff(){
 function bioOn(){ bioRegister().then(()=>renderSettings()); }
 
 /* قفل تلقائي لو التطبيق قعد في الخلفية */
-let hiddenAt = 0;
+let hiddenAt = 0, seenDay = today(), resumeSheet = false;
 document.addEventListener('visibilitychange', function(){
-  if(document.hidden){ hiddenAt = Date.now(); }
-  else if(hasPin() && hiddenAt && (Date.now()-hiddenAt) > 120000){ lockApp(); }
+  if(document.hidden){ hiddenAt = Date.now(); return; }
+  if(today() !== seenDay){
+    const inp = document.getElementById('txMonth');
+    if(inp && inp.value === monthKey(seenDay)) inp.value = monthKey(today());
+    seenDay = today(); renderAll();
+  }
+  if(hasPin() && hiddenAt && (Date.now()-hiddenAt) > 120000){
+    resumeSheet = document.getElementById('sheetWrap').classList.contains('open');
+    lockApp();
+  }
 });
 
 
@@ -1011,7 +1022,12 @@ function syncCfg(){ if(!DB.settings.sync) DB.settings.sync = {on:false, key:null
 function saveQuiet(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){} }
 function syncKey(){
   const sy = syncCfg();
-  if(!sy.key){ sy.key = 'k' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveQuiet(); }
+  if(!sy.key){
+    var k = '';
+    try{ var a = new Uint8Array(32); crypto.getRandomValues(a); for(var i=0;i<a.length;i++){ k += ('0'+a[i].toString(16)).slice(-2); } }catch(e){ k = ''; }
+    if(k.length < 32){ k = ''; for(var j=0;j<4;j++){ k += Math.random().toString(36).slice(2); } }
+    sy.key = k; saveQuiet();
+  }
   return sy.key;
 }
 let syncing = false, pushTimer = null;
@@ -1040,14 +1056,23 @@ async function syncNow(withPush){
   syncing = true;
   try{
     const body = {k: syncKey()};
-    if(withPush) body.push = {tx: DB.tx, people: DB.people, cats: DB.cats};
+    if(withPush) body.push = {tx: DB.tx, people: DB.people, cats: DB.cats,
+      settings:{opening: DB.settings.opening, openingAt: Number(DB.settings.openingAt||0)}};
     const res = await fetch(SYNC_URL, {method:'POST', body: JSON.stringify(body)});
     const j = await res.json();
     if(!j || !j.ok){
-      sy.status = (j && j.error === 'bad_key') ? 'كود الربط مش مقبول' : 'الخادم رفض';
+      sy.status = (j && j.error === 'bad_key') ? 'كود الربط مش مقبول'
+                : (j && j.error === 'setup_closed') ? 'الربط مقفول مؤقتًا'
+                : (j && j.error === 'no_key') ? 'كود الربط ناقص' : 'الخادم رفض';
       sy.lastTry = Date.now(); saveQuiet(); renderSettings(); return;
     }
     mergeServer(j);
+    if(j.settings && Number(j.settings.openingAt||0) > Number(DB.settings.openingAt||0)){
+      try{
+        const op = (typeof j.settings.opening === 'string') ? JSON.parse(j.settings.opening) : j.settings.opening;
+        if(op && typeof op === 'object'){ DB.settings.opening = op; DB.settings.openingAt = Number(j.settings.openingAt||0); }
+      }catch(e){}
+    }
     sy.status = 'متزامن'; sy.lastSync = Date.now();
     saveQuiet(); renderAll();
   }catch(e){
