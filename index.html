@@ -211,6 +211,10 @@ body.locked header,body.locked main,body.locked nav.tabs,body.locked .fab{displa
       <div class="hint">دي الفلوس اللي معاك يوم ما بدأت. مش بتتغير بعد كده.</div>
     </div>
     <div class="card">
+      <h2>المزامنة</h2>
+      <div id="syncBox"></div>
+    </div>
+    <div class="card">
       <h2>القفل</h2>
       <div id="lockSettings"></div>
     </div>
@@ -306,14 +310,18 @@ function load(){
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(DB)); }
   catch(e){ toast('المساحة قربت تخلص — صدّر نسخة حالًا', true); }
+  if(typeof queuePush === 'function') queuePush();
 }
-function catName(id){ const c = DB.cats.find(x=>x.id===id); return c? c.name : ''; }
-function personName(id){ const p = DB.people.find(x=>x.id===id); return p? p.name : ''; }
+function T(){ return DB.tx.filter(t=>!t.deleted); }
+function P(){ return DB.people.filter(p=>!p.deleted); }
+function C(){ return DB.cats.filter(c=>!c.deleted); }
+function catName(id){ const c = C().find(x=>x.id===id); return c? c.name : ''; }
+function personName(id){ const p = P().find(x=>x.id===id); return p? p.name : ''; }
 
 /* ---------- الحسابات ---------- */
 function personBalance(p){
   let b = +p.opening || 0;
-  for(const t of DB.tx){
+  for(const t of T()){
     if(t.personId !== p.id) continue;
     if(t.dir === 'out') b += +t.amount; else b -= +t.amount;
   }
@@ -323,7 +331,7 @@ function openingTotal(){ const o=DB.settings.opening; return (+o.cash||0)+(+o.vf
 function wallets(){
   const o = DB.settings.opening;
   const map = {'كاش':+o.cash||0, 'فودافون كاش':+o.vf||0, 'إنستاباي':+o.ip||0, 'تحويل بنكي':+o.bank||0};
-  for(const t of DB.tx){
+  for(const t of T()){
     if(t.personId) continue;
     const m = t.method || 'كاش';
     if(!(m in map)) map[m] = 0;
@@ -336,7 +344,7 @@ function walletTotal(){ const w=wallets(); let s=0; for(const k in w) s+=w[k]; r
 function calc(){
   let mine = walletTotal(), mIn=0, mOut=0;
   const cur = monthKey(today());
-  for(const t of DB.tx){
+  for(const t of T()){
     const a = +t.amount || 0;
     if(monthKey(t.date)===cur && !t.personId){ if(t.dir==='in') mIn += a; else mOut += a; }
   }
@@ -384,7 +392,7 @@ function renderHome(){
   document.getElementById('mNet').className = 'amt ' + (c.mNet>=0?'pos':'neg');
   document.getElementById('monthName').textContent = arMonth(monthKey(today()));
 
-  const g = DB.people.filter(p=>p.kind==='جمعية');
+  const g = P().filter(p=>p.kind==='جمعية');
   const box = document.getElementById('gamiyaBox');
   if(!g.length){ box.innerHTML = 'مفيش جمعية مسجلة. زوّدها من «الناس» ← + شخص، واختار النوع «جمعية».'; }
   else {
@@ -395,7 +403,7 @@ function renderHome(){
     }).join('');
   }
 
-  const last = DB.tx.slice().sort((a,b)=> (b.createdAt||0)-(a.createdAt||0)).slice(0,5);
+  const last = T().slice().sort((a,b)=> (b.createdAt||0)-(a.createdAt||0)).slice(0,5);
   document.getElementById('lastTx').innerHTML = last.length ? last.map(txRow).join('')
     : '<div class="empty">لسه مفيش حركات. دوس + وسجّل أول حركة.</div>';
 
@@ -423,7 +431,7 @@ function txRow(t){
 function renderTx(){
   const inp = document.getElementById('txMonth');
   const ym = inp.value || monthKey(today());
-  const list = DB.tx.filter(t=>monthKey(t.date)===ym).sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0));
+  const list = T().filter(t=>monthKey(t.date)===ym).sort((a,b)=> (b.date||'').localeCompare(a.date||'') || (b.createdAt||0)-(a.createdAt||0));
   const box = document.getElementById('txList');
   if(!list.length){ box.innerHTML = '<div class="empty">مفيش حركات في الشهر ده.</div>'; return; }
   let html='', day='';
@@ -437,8 +445,8 @@ function renderTx(){
 /* ---------- الناس ---------- */
 function renderPeople(){
   const box = document.getElementById('peopleList');
-  if(!DB.people.length){ box.innerHTML='<div class="empty">مفيش ناس لسه. زوّد اسم اللي ليك أو عليك عنده.</div>'; return; }
-  const rows = DB.people.map(p=>({p, b:personBalance(p)})).sort((a,b)=> Math.abs(b.b)-Math.abs(a.b));
+  if(!P().length){ box.innerHTML='<div class="empty">مفيش ناس لسه. زوّد اسم اللي ليك أو عليك عنده.</div>'; return; }
+  const rows = P().map(p=>({p, b:personBalance(p)})).sort((a,b)=> Math.abs(b.b)-Math.abs(a.b));
   box.innerHTML = rows.map(({p,b})=>{
     const cls = b>0?'pos':(b<0?'neg':'');
     const lbl = b>0?'ليّا عنده':(b<0?'عليّا له':'مقفول');
@@ -451,7 +459,7 @@ function renderPeople(){
   }).join('');
 }
 function waMsg(id){
-  const p = DB.people.find(x=>x.id===id); if(!p) return;
+  const p = P().find(x=>x.id===id); if(!p) return;
   const b = personBalance(p);
   let txt;
   if(b>0) txt = 'أنا ليا عندك ' + money(b) + ' جنيه.';
@@ -463,7 +471,7 @@ function waMsg(id){
 
 /* ---------- الإعدادات ---------- */
 function renderSettings(){
-  document.getElementById('catsList').innerHTML = DB.cats.filter(c=>!c.archived).map(c=>
+  document.getElementById('catsList').innerHTML = C().filter(c=>!c.archived).map(c=>
     '<div class="item"><div class="t">'+esc(c.name)+'</div>'+
     '<div class="d">'+(c.kind==='in'?'دخل':c.kind==='out'?'مصروف':'دخل ومصروف')+'</div>'+
     '<button class="btn sm danger" style="width:auto;padding:6px 10px" onclick="delCat(\''+c.id+'\')">حذف</button></div>').join('');
@@ -472,6 +480,18 @@ function renderSettings(){
   document.getElementById('opVf').value = o.vf||'';
   document.getElementById('opIp').value = o.ip||'';
   document.getElementById('opBank').value = o.bank||'';
+  const sy = syncCfg();
+  document.getElementById('syncBox').innerHTML =
+    '<div class="mini">' + (sy.on
+      ? 'شغالة. حركاتك بتتحفظ في شيت جوجل خاص بحسابك، وسيف يقدر يقراها ويعدّل فيها بدل ما تكتب بنفسك.'
+      : 'مقفولة. لو شغلتها، حركاتك بتتحفظ في شيت جوجل خاص بحسابك وتفضل موجودة لو الموبايل ضاع.') + '</div>' +
+    (sy.on ? '<div class="mini" style="margin-top:6px">الحالة: ' + esc(sy.status || '') +
+      (sy.lastSync ? ' · آخر مزامنة ' + new Date(sy.lastSync).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}) : '') + '</div>' : '') +
+    '<div class="btnrow" style="margin-top:12px">' +
+      (sy.on
+        ? '<button class="btn sm ghost" onclick="syncNow(true)">زامن دلوقتي</button><button class="btn sm danger" onclick="syncOff()">إيقاف</button>'
+        : '<button class="btn sm" onclick="syncOn()">تشغيل المزامنة</button>') +
+    '</div>';
   const lk = lockCfg();
   const bioOK = bioSupported();
   document.getElementById('lockSettings').innerHTML =
@@ -485,19 +505,19 @@ function renderSettings(){
              : '<div class="hint">البصمة مش متاحة على المتصفح ده.</div>') + '</div>' : '');
   const lb = DB.settings.lastBackupAt;
   document.getElementById('backupInfo').textContent = lb
-    ? ('آخر نسخة: ' + new Date(lb).toLocaleDateString('ar-EG') + ' — الحركات: ' + DB.tx.length + ' — الناس: ' + DB.people.length)
-    : ('لسه مفيش نسخة — الحركات: ' + DB.tx.length + ' — الناس: ' + DB.people.length);
+    ? ('آخر نسخة: ' + new Date(lb).toLocaleDateString('ar-EG') + ' — الحركات: ' + T().length + ' — الناس: ' + P().length)
+    : ('لسه مفيش نسخة — الحركات: ' + T().length + ' — الناس: ' + P().length);
 }
 function addCat(){
   const el = document.getElementById('newCat'); const name = (el.value||'').trim();
   if(!name) return;
-  DB.cats.push({id:uid(), name, kind:'both', archived:false, order:DB.cats.length});
+  DB.cats.push({id:uid(), name, kind:'both', archived:false, order:DB.cats.length, updatedAt:Date.now(), deleted:false});
   el.value=''; save(); renderSettings(); toast('اتزاد البند');
 }
 function delCat(id){
-  const c = DB.cats.find(x=>x.id===id); if(!c) return;
-  if(DB.tx.some(t=>t.catId===id)){ c.archived = true; save(); renderSettings(); toast('البند اتشال من القايمة (حركاته محفوظة)'); return; }
-  DB.cats = DB.cats.filter(x=>x.id!==id); save(); renderSettings(); toast('اتحذف');
+  const c = C().find(x=>x.id===id); if(!c) return;
+  if(T().some(t=>t.catId===id)){ c.archived = true; c.updatedAt = Date.now(); save(); renderSettings(); toast('البند اتشال من القايمة (حركاته محفوظة)'); return; }
+  c.deleted = true; c.updatedAt = Date.now(); save(); renderSettings(); toast('اتحذف');
 }
 function saveOpening(){
   DB.settings.opening = {
@@ -513,7 +533,7 @@ function saveOpening(){
 let editId = null, draft = null;
 function openTx(id){
   editId = id || null;
-  const t = id ? DB.tx.find(x=>x.id===id) : null;
+  const t = id ? T().find(x=>x.id===id) : null;
   draft = t ? Object.assign({}, t) : {
     id:uid(), date:today(), amount:'', dir:'out', catId:DB.settings.lastCat||null,
     method:DB.settings.lastMethod||'كاش', personId:null, title:'', note:'', createdAt:Date.now()
@@ -521,7 +541,7 @@ function openTx(id){
   drawTx();
 }
 function drawTx(){
-  const cats = DB.cats.filter(c=>!c.archived && (c.kind==='both' || c.kind===(draft.dir==='in'?'in':'out')));
+  const cats = C().filter(c=>!c.archived && (c.kind==='both' || c.kind===(draft.dir==='in'?'in':'out')));
   const html = '<h3>'+(editId?'تعديل حركة':'حركة جديدة')+'</h3>'+
     '<div class="field"><label>المبلغ</label><input type="number" inputmode="decimal" id="fAmount" value="'+esc(draft.amount)+'" placeholder="0" autofocus></div>'+
     '<div class="field"><label>داخل ولا خارج؟</label><div class="chips">'+
@@ -536,7 +556,7 @@ function drawTx(){
     '</div></div>'+
     '<div class="field"><label>مع شخص؟ (اختياري)</label><select id="fPerson" onchange="setPerson(this.value)">'+
       '<option value="">بدون — حركة عادية</option>'+
-      DB.people.map(p=>'<option value="'+p.id+'" '+(draft.personId===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')+
+      P().map(p=>'<option value="'+p.id+'" '+(draft.personId===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')+
     '</select><div class="hint">لو مع شخص: «خارج» = أنت سلفته أو دفعت له · «داخل» = هو دفعلك.</div></div>'+
     '<div class="field"><label>البيان (اختياري)</label><input type="text" id="fTitle" value="'+esc(draft.title||'')+'" placeholder="مثال: قفلة المحل"></div>'+
     '<div class="field"><label>التاريخ</label><input type="date" id="fDate" value="'+esc(draft.date)+'"></div>'+
@@ -570,6 +590,8 @@ function saveTx(){
     DB.tx[i] = Object.assign({}, draft, {updatedAt:Date.now()});
   } else {
     draft.createdAt = Date.now();
+    draft.updatedAt = Date.now();
+    draft.deleted = false;
     DB.tx.push(Object.assign({}, draft));
     DB.settings.lastCat = draft.catId;
     DB.settings.lastMethod = draft.method;
@@ -578,7 +600,8 @@ function saveTx(){
 }
 function delTx(id){
   const snapshot = JSON.stringify(DB.tx);
-  DB.tx = DB.tx.filter(t=>t.id!==id);
+  const tt = DB.tx.find(x=>x.id===id);
+  if(tt){ tt.deleted = true; tt.updatedAt = Date.now(); }
   save(); closeSheet(); renderAll(); toast('اتحذفت', snapshot);
 }
 
@@ -586,7 +609,7 @@ function delTx(id){
 let editPerson = null;
 function openPerson(id){
   editPerson = id || null;
-  const p = id ? DB.people.find(x=>x.id===id) : {id:uid(), name:'', phone:'', kind:'شخص', opening:0, conf:'مؤكد'};
+  const p = id ? P().find(x=>x.id===id) : {id:uid(), name:'', phone:'', kind:'شخص', opening:0, conf:'مؤكد'};
   const bal = id ? personBalance(p) : 0;
   document.getElementById('sheetBody').innerHTML =
     '<h3>'+(id?'تعديل شخص':'شخص جديد')+'</h3>'+
@@ -611,7 +634,7 @@ function openPersonKeep(p, name){
   p.name = name || p.name;
   p.phone = (document.getElementById('pPhone')||{}).value || p.phone;
   p.opening = +((document.getElementById('pOpening')||{}).value||0);
-  editPerson = DB.people.some(x=>x.id===p.id) ? p.id : null;
+  editPerson = P().some(x=>x.id===p.id) ? p.id : null;
   const id = editPerson; editPerson = id;
   const bal = 0;
   const keep = p;
@@ -636,12 +659,12 @@ function savePerson(){
   p.phone = (document.getElementById('pPhone').value||'').trim();
   p.opening = +document.getElementById('pOpening').value||0;
   if(!p.name){ toast('اكتب الاسم'); return; }
-  if(!DB.people.some(x=>x.id===p.id)) DB.people.push(p);
+  p.updatedAt = Date.now(); if(!P().some(x=>x.id===p.id)) DB.people.push(p);
   save(); closeSheet(); renderAll(); toast('اتحفظ');
 }
 function delPerson(id){
-  if(DB.tx.some(t=>t.personId===id)){ toast('عليه حركات — امسح حركاته الأول'); return; }
-  DB.people = DB.people.filter(x=>x.id!==id); save(); closeSheet(); renderAll(); toast('اتحذف');
+  if(T().some(t=>t.personId===id)){ toast('عليه حركات — امسح حركاته الأول'); return; }
+  const pp = DB.people.find(x=>x.id===id); if(pp){ pp.deleted = true; pp.updatedAt = Date.now(); } save(); closeSheet(); renderAll(); toast('اتحذف');
 }
 
 /* ---------- النسخ ---------- */
@@ -658,7 +681,7 @@ function exportJson(){
 }
 function exportCsv(){
   const head = ['التاريخ','البيان','البند','الشخص','داخل','خارج','الطريقة','ملاحظة'];
-  const rows = DB.tx.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(t=>[
+  const rows = T().slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(t=>[
     t.date, t.title||'', catName(t.catId), personName(t.personId),
     t.dir==='in'?t.amount:'', t.dir==='out'?t.amount:'', t.method||'', t.note||''
   ]);
@@ -708,6 +731,7 @@ document.getElementById('txMonth').value = monthKey(today());
 document.getElementById('txMonth').addEventListener('change', renderTx);
 renderAll();
 if(hasPin()) lockApp(); else if(!DB.settings.onboarded) openOnboarding();
+setTimeout(function(){ if(syncCfg().on && !hasPin()) syncNow(false); }, 1200);
 
 /* ---------- أول مرة ---------- */
 function openOnboarding(){
@@ -818,6 +842,7 @@ function unlockApp(){
   pinBuf=''; pinFirst='';
   lockHide();
   renderAll();
+  if(syncCfg().on) syncNow(false);
 }
 async function pinDone(){
   const v = pinBuf; pinBuf=''; drawDots();
@@ -919,6 +944,69 @@ document.addEventListener('visibilitychange', function(){
   if(document.hidden){ hiddenAt = Date.now(); }
   else if(hasPin() && hiddenAt && (Date.now()-hiddenAt) > 120000){ lockApp(); }
 });
+
+
+/* ---------- المزامنة مع شيت جوجل ---------- */
+const SYNC_URL = 'https://script.google.com/macros/s/AKfycbx3EZtzm9LvtgyJtHHnzD-6-ZVSrbhFb5ebQWRErSQNkAsji7-Ln7QH1VvWS6AhNApR6g/exec';
+function syncCfg(){ if(!DB.settings.sync) DB.settings.sync = {on:false, key:null, lastSync:0, status:'off'}; return DB.settings.sync; }
+function saveQuiet(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){} }
+function syncKey(){
+  const sy = syncCfg();
+  if(!sy.key){ sy.key = 'k' + Math.random().toString(36).slice(2) + Date.now().toString(36); saveQuiet(); }
+  return sy.key;
+}
+let syncing = false, pushTimer = null;
+function mergeServer(j){
+  [['tx','tx'],['people','people'],['cats','cats']].forEach(function(pair){
+    const name = pair[0];
+    const incoming = j[name] || [];
+    if(!incoming.length) return;
+    const map = {};
+    DB[name].forEach(function(r){ if(r && r.id) map[r.id] = r; });
+    incoming.forEach(function(r){
+      if(!r || !r.id) return;
+      const cur = map[r.id];
+      const nt = Number(r.updatedAt || 0);
+      const ct = cur ? Number(cur.updatedAt || 0) : -1;
+      if(!cur || nt >= ct) map[r.id] = r;
+    });
+    DB[name] = Object.keys(map).map(function(k){ return map[k]; });
+  });
+}
+async function syncNow(withPush){
+  const sy = syncCfg();
+  if(!sy.on || syncing) return;
+  syncing = true;
+  try{
+    const body = {k: syncKey()};
+    if(withPush) body.push = {tx: DB.tx, people: DB.people, cats: DB.cats};
+    const res = await fetch(SYNC_URL, {method:'POST', body: JSON.stringify(body)});
+    const j = await res.json();
+    if(!j || !j.ok){
+      sy.status = (j && j.error === 'bad_key') ? 'كود الربط مش مقبول' : 'الخادم رفض';
+      sy.lastTry = Date.now(); saveQuiet(); renderSettings(); return;
+    }
+    mergeServer(j);
+    sy.status = 'متزامن'; sy.lastSync = Date.now();
+    saveQuiet(); renderAll();
+  }catch(e){
+    sy.status = 'مفيش نت — هيحاول لوحده'; sy.lastTry = Date.now();
+    saveQuiet(); renderSettings();
+  }finally{ syncing = false; }
+}
+function queuePush(){
+  const sy = syncCfg();
+  if(!sy.on) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(function(){ syncNow(true); }, 1500);
+}
+function syncOn(){
+  const sy = syncCfg(); sy.on = true; sy.status = 'بيزامن...'; saveQuiet(); renderSettings(); syncNow(true);
+}
+function syncOff(){
+  const sy = syncCfg(); sy.on = false; sy.status = 'off'; saveQuiet(); renderSettings(); toast('المزامنة وقفت');
+}
+window.addEventListener('online', function(){ if(syncCfg().on) syncNow(true); });
 
 </script>
 </body>
